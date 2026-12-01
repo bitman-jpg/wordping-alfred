@@ -3,44 +3,79 @@ import { Result } from './workflow/workflow';
 // Text lookup is public API. Dictionary enumeration/name symbols are optional
 // system interfaces; an unavailable symbol yields no result.
 const coreFoundation = '/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation';
-const dictionaryServices = '/System/Library/Frameworks/CoreServices.framework/Frameworks/DictionaryServices.framework/DictionaryServices';
+const dictionaryServices =
+  '/System/Library/Frameworks/CoreServices.framework/Frameworks/DictionaryServices.framework/DictionaryServices';
 
 export function oxfordDictionaryNames(from: string, to: string): string[] {
-  const bilingual = from === 'en' && to.startsWith('zh') || from.startsWith('zh') && to === 'en';
+  const bilingual =
+    (from === 'en' && to.startsWith('zh')) || (from.startsWith('zh') && to === 'en');
   return [
     ...(bilingual ? ['牛津英汉汉英词典', '牛津英漢漢英詞典'] : []),
     ...(from === 'en' ? ['Oxford Dictionary of English', 'New Oxford American Dictionary'] : []),
   ];
 }
 
-function result(title: string, word: string, source: string, from: string, to: string,
-  partOfSpeech = '', phonetics = ''): Result {
-  return { title, arg: title, pronounce: word, source, partOfSpeech, phonetics,
-    subtitle: `${source} · ${from} → ${to}` };
+function result(
+  title: string,
+  word: string,
+  source: string,
+  from: string,
+  to: string,
+  partOfSpeech = '',
+  phonetics = '',
+): Result {
+  return {
+    title,
+    arg: title,
+    pronounce: word,
+    source,
+    partOfSpeech,
+    phonetics,
+    subtitle: `${source} · ${from} → ${to}`,
+  };
 }
 
 function header(value: string): { body: string; phonetics: string } {
   const parts = value.split(/\s*\|\s*/, 3);
-  return parts.length === 3 ? { phonetics: parts[1].trim(), body: parts[2].trim() }
+  return parts.length === 3
+    ? { phonetics: parts[1].trim(), body: parts[2].trim() }
     : { phonetics: '', body: value.trim() };
 }
 
 function uniqueResults(results: Result[], maximum = 12): Result[] {
   const unique: Result[] = [];
   for (const item of results) {
-    item.title = item.title.replace(/\s+/g, ' ').trim().replace(/[;；,，]+$/, '');
+    item.title = item.title
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/[;；,，]+$/, '');
     item.arg = item.title;
-    if (item.title && !unique.some((candidate) => candidate.title.toLocaleLowerCase()
-      === item.title.toLocaleLowerCase())) unique.push(item);
+    if (
+      item.title &&
+      !unique.some(
+        (candidate) => candidate.title.toLocaleLowerCase() === item.title.toLocaleLowerCase(),
+      )
+    )
+      unique.push(item);
     if (unique.length >= maximum) break;
   }
   return unique;
 }
 
-function bilingualEnglish(value: string, word: string, source: string, from: string, to: string): Result[] {
+function bilingualEnglish(
+  value: string,
+  word: string,
+  source: string,
+  from: string,
+  to: string,
+): Result[] {
   const { body, phonetics } = header(value);
   const lexicalBody = body.split(/\sPHRASAL VERBS\b/, 1)[0];
-  const sections = [...lexicalBody.matchAll(/(?:^|\s)(?:[A-Z]\.\s*)?(transitive verb|intransitive verb|verb|noun|adjective|adverb)(?=\s)/gi)];
+  const sections = [
+    ...lexicalBody.matchAll(
+      /(?:^|\s)(?:[A-Z]\.\s*)?(transitive verb|intransitive verb|verb|noun|adjective|adverb)(?=\s)/gi,
+    ),
+  ];
   const results: Result[] = [];
   for (let index = 0; index < sections.length; index++) {
     const part = sections[index][1];
@@ -50,8 +85,10 @@ function bilingualEnglish(value: string, word: string, source: string, from: str
     const split = section.split(/[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳]/);
     let sectionAdded = 0;
     senseLoop: for (const sense of split.length > 1 ? split.slice(1) : split) {
-      const head = sense.split('▸', 1)[0]
-        .replace(/[\[［][^\]］]*[\]］]/g, ' ').replace(/（[^）]*）/g, ' ');
+      const head = sense
+        .split('▸', 1)[0]
+        .replace(/[\[［][^\]］]*[\]］]/g, ' ')
+        .replace(/（[^）]*）/g, ' ');
       const translations = head.match(/[\u3400-\u9fff]+(?:…[\u3400-\u9fff]+)*/g) || [];
       for (const title of translations) {
         results.push(result(title, word, source, from, to, part, phonetics));
@@ -62,10 +99,23 @@ function bilingualEnglish(value: string, word: string, source: string, from: str
   return uniqueResults(results, 20);
 }
 
-function bilingualChinese(value: string, word: string, source: string, from: string, to: string): Result[] {
-  const sections = [...value.matchAll(/(?:^|\s)(?:[A-Z]\.\s*)?(verb|noun|adjective|adverb)(?=\s)/gi)];
+function bilingualChinese(
+  value: string,
+  word: string,
+  source: string,
+  from: string,
+  to: string,
+): Result[] {
+  const sections = [
+    ...value.matchAll(/(?:^|\s)(?:[A-Z]\.\s*)?(verb|noun|adjective|adverb)(?=\s)/gi),
+  ];
   const phonetics = sections.length
-    ? value.slice(word.length, sections[0].index).trim().replace(/[A-Z]\.\s*$/i, '').trim() : '';
+    ? value
+        .slice(word.length, sections[0].index)
+        .trim()
+        .replace(/[A-Z]\.\s*$/i, '')
+        .trim()
+    : '';
   const results: Result[] = [];
   for (let index = 0; index < sections.length; index++) {
     const part = sections[index][1];
@@ -74,17 +124,31 @@ function bilingualChinese(value: string, word: string, source: string, from: str
     const section = value.slice(start, end);
     const senses = section.split(/[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳]/);
     for (const sense of senses) {
-      const title = sense.split('▸', 1)[0].split('→', 1)[0]
-        .replace(/^[\s（(［\[].*?[）)］\]]\s*/, '').trim();
-      if (/[A-Za-z]/.test(title)) results.push(result(title, word, source, from, to, part, phonetics));
+      const title = sense
+        .split('▸', 1)[0]
+        .split('→', 1)[0]
+        .replace(/^[\s（(［\[].*?[）)］\]]\s*/, '')
+        .trim();
+      if (/[A-Za-z]/.test(title))
+        results.push(result(title, word, source, from, to, part, phonetics));
     }
   }
   return uniqueResults(results);
 }
 
-function monolingualEnglish(value: string, word: string, source: string, from: string, to: string): Result[] {
+function monolingualEnglish(
+  value: string,
+  word: string,
+  source: string,
+  from: string,
+  to: string,
+): Result[] {
   const { body, phonetics } = header(value);
-  const sections = [...body.matchAll(/(?:^|[.•]\s+|\)\s+)(exclamation|noun|verb|adjective|adverb|preposition|conjunction|pronoun)(?=\s)/gi)];
+  const sections = [
+    ...body.matchAll(
+      /(?:^|[.•]\s+|\)\s+)(exclamation|noun|verb|adjective|adverb|preposition|conjunction|pronoun)(?=\s)/gi,
+    ),
+  ];
   const results: Result[] = [];
   for (let index = 0; index < sections.length; index++) {
     const part = sections[index][1];
@@ -92,7 +156,10 @@ function monolingualEnglish(value: string, word: string, source: string, from: s
     const end = sections[index + 1]?.index ?? body.search(/\sORIGIN\b/);
     const section = body.slice(start, end < start ? body.length : end);
     for (const sense of section.split(/\s•\s/)) {
-      const title = sense.replace(/^\s*(?:\([^)]*\)|\[[^\]]*\])\s*/g, '').split(':', 1)[0].trim();
+      const title = sense
+        .replace(/^\s*(?:\([^)]*\)|\[[^\]]*\])\s*/g, '')
+        .split(':', 1)[0]
+        .trim();
       if (title) results.push(result(title.slice(0, 180), word, source, from, to, part, phonetics));
     }
   }
@@ -100,30 +167,47 @@ function monolingualEnglish(value: string, word: string, source: string, from: s
 }
 
 export function oxfordResults(
-  meaning: string, word: string, source: string, from: string, to: string,
+  meaning: string,
+  word: string,
+  source: string,
+  from: string,
+  to: string,
 ): Result[] {
-  if (from.startsWith('zh') && to === 'en') return bilingualChinese(meaning, word, source, from, to);
-  if (from === 'en' && to.startsWith('zh')) return bilingualEnglish(meaning, word, source, from, to);
+  if (from.startsWith('zh') && to === 'en')
+    return bilingualChinese(meaning, word, source, from, to);
+  if (from === 'en' && to.startsWith('zh'))
+    return bilingualEnglish(meaning, word, source, from, to);
   return monolingualEnglish(meaning, word, source, from, to);
 }
 
 function escapeHTML(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function oxfordPreviewHTML(
-  meaning: string, word: string, source: string, from: string, to: string,
+  meaning: string,
+  word: string,
+  source: string,
+  from: string,
+  to: string,
 ): string {
   const parsed = header(meaning);
   const article = parsed.body
     .replace(/\s+(PHRASAL VERBS)\s+/g, '\n\nPHRASAL VERBS\n')
-    .replace(/\s+([A-Z]\.\s+(?:transitive verb|intransitive verb|verb|noun|adjective|adverb))\b/g,
-      '\n\n$1\n')
+    .replace(
+      /\s+([A-Z]\.\s+(?:transitive verb|intransitive verb|verb|noun|adjective|adverb))\b/g,
+      '\n\n$1\n',
+    )
     .replace(/\s*([①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳])\s*/g, '\n\n$1 ')
     .replace(/\s*▸\s*/g, '\n  • ')
     .replace(/\s*→\s*/g, '\n\nSee also: ')
-    .replace(/\n{3,}/g, '\n\n').trim();
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
@@ -149,8 +233,13 @@ article{margin-top:34px;padding:36px 40px 42px;border:1px solid rgba(147,222,239
 
 export async function lookupOxford(word: string, from: string, to: string): Promise<Result[]> {
   const names = oxfordDictionaryNames(from, to);
-  if (!word || /[\s\0]/.test(word) || !names.length
-    || (navigator as any).userAgentData?.platform !== 'macOS') return [];
+  if (
+    !word ||
+    /[\s\0]/.test(word) ||
+    !names.length ||
+    (navigator as any).userAgentData?.platform !== 'macOS'
+  )
+    return [];
   // Load the runtime's FFI module only when this optional provider is enabled.
   const moduleName = 'tjs:ffi';
   let cf: any;
@@ -173,10 +262,16 @@ export async function lookupOxford(word: string, from: string, to: string): Prom
     const setTypeID = bind(cf, 'CFSetGetTypeID', types.ulong);
     const arrayTypeID = bind(cf, 'CFArrayGetTypeID', types.ulong);
     const free = bind(cf, 'CFRelease', types.void, [pointer]);
-    release = (value) => { if (value) free(value); };
+    release = (value) => {
+      if (value) free(value);
+    };
     const length = bind(cf, 'CFStringGetLength', long, [pointer]);
-    const getCString = bind(cf, 'CFStringGetCString', types.uint8,
-      [pointer, types.buffer, long, types.uint32]);
+    const getCString = bind(cf, 'CFStringGetCString', types.uint8, [
+      pointer,
+      types.buffer,
+      long,
+      types.uint32,
+    ]);
     const text = (value: any): string => {
       if (!value) return '';
       const bytes = new Uint8Array(Number(length(value)) * 4 + 1);
@@ -185,10 +280,19 @@ export async function lookupOxford(word: string, from: string, to: string): Prom
     };
     const available = bind(ds, 'DCSCopyAvailableDictionaries', pointer);
     const dictionaryName = bind(ds, 'DCSDictionaryGetName', pointer, [pointer]);
-    const range = new StructType([['location', long], ['length', long]], 'CFRange');
+    const range = new StructType(
+      [
+        ['location', long],
+        ['length', long],
+      ],
+      'CFRange',
+    );
     const definition = bind(ds, 'DCSCopyTextDefinition', pointer, [pointer, pointer, range]);
-    const createString = bind(cf, 'CFStringCreateWithCString', pointer,
-      [pointer, types.string, types.uint32]);
+    const createString = bind(cf, 'CFStringCreateWithCString', pointer, [
+      pointer,
+      types.string,
+      types.uint32,
+    ]);
     collection = available();
     if (!collection) return [];
     const dictionaries = new Map<string, any>();
@@ -228,11 +332,14 @@ export async function lookupOxford(word: string, from: string, to: string): Prom
             return formatted;
           }
         }
-      } finally { release(value); }
+      } finally {
+        release(value);
+      }
     }
     return [];
-  } catch { return []; }
-  finally {
+  } catch {
+    return [];
+  } finally {
     release?.(query);
     release?.(collection);
     ds?.close();

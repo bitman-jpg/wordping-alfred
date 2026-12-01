@@ -30,24 +30,39 @@ export default class ReviewSession {
     try {
       const bytes = await tjs.readFile(this.path);
       const state = JSON.parse(new TextDecoder().decode(bytes)) as ReviewSessionState;
-      if (state.version !== 1 || state.language !== language || !Array.isArray(state.pending)) return undefined;
+      if (state.version !== 1 || state.language !== language || !Array.isArray(state.pending))
+        return undefined;
       return state;
     } catch {
       return undefined;
     }
   }
 
-  async start(language: string, due: VocabularyEntry[], mode: ReviewMode = 'forward'): Promise<ReviewSessionState> {
+  async start(
+    language: string,
+    due: VocabularyEntry[],
+    mode: ReviewMode = 'forward',
+  ): Promise<ReviewSessionState> {
     const pending = due.slice(0, 10).map((entry) => ({ query: entry.query, retry: false }));
     const state: ReviewSessionState = {
-      version: 1, language, mode, total: pending.length, completed: 0,
-      missed: 0, recovered: 0, unresolved: 0, pending,
+      version: 1,
+      language,
+      mode,
+      total: pending.length,
+      completed: 0,
+      missed: 0,
+      recovered: 0,
+      unresolved: 0,
+      pending,
     };
     await this.write(state);
     return state;
   }
 
-  async reconcile(state: ReviewSessionState, entries: VocabularyEntry[]): Promise<ReviewSessionState> {
+  async reconcile(
+    state: ReviewSessionState,
+    entries: VocabularyEntry[],
+  ): Promise<ReviewSessionState> {
     const saved = new Set(entries.map((entry) => normalizeQuery(entry.query)));
     const removed = state.pending.filter((prompt) => !saved.has(normalizeQuery(prompt.query)));
     const pending = state.pending.filter((prompt) => saved.has(normalizeQuery(prompt.query)));

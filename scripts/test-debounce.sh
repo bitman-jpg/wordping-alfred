@@ -10,6 +10,9 @@ python3 - <<'PY'
 import plistlib
 with open('workflow/info.plist', 'rb') as handle:
     workflow = plistlib.load(handle)
+provider_config = next(item['config'] for item in workflow['userconfigurationconfig']
+                       if item.get('variable') == 'providerOrder')
+assert provider_config['default'] == 'oxford,ecdict,cedict,apple,youdao,iciba,baidu,wiktionary,mymemory'
 filter_config = next(obj['config'] for obj in workflow['objects']
                      if obj.get('config', {}).get('keyword') == 'wp')
 assert filter_config['queuedelaymode'] == 2

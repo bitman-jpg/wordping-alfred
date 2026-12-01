@@ -17,14 +17,17 @@ const pendingFailures: (() => void)[] = [];
 globalThis.fetch = async (input: RequestInfo | URL): Promise<Response> => {
   requests++;
   const url = String(input);
-  if (url === 'https://fanyi.youdao.com') return new Response(
-    '<script src="https://shared.ydstatic.com/dict/translation-website/test/js/app.test.js"></script>',
-  );
-  if (url.includes('app.test.js')) return new Response('="webfanyi-key-getter-123",foo="public-key"');
+  if (url === 'https://fanyi.youdao.com')
+    return new Response(
+      '<script src="https://shared.ydstatic.com/dict/translation-website/test/js/app.test.js"></script>',
+    );
+  if (url.includes('app.test.js'))
+    return new Response('="webfanyi-key-getter-123",foo="public-key"');
   if (url.includes('/webtranslate/key')) {
     keyRequests++;
     return Response.json({
-      code: 0, data: { secretKey: `session-key-${keyRequests}`, aesKey: 'aes-key', aesIv: 'aes-iv' },
+      code: 0,
+      data: { secretKey: `session-key-${keyRequests}`, aesKey: 'aes-key', aesIv: 'aes-iv' },
     });
   }
   if (url === 'https://dict.youdao.com/webtranslate') {
@@ -42,7 +45,10 @@ globalThis.fetch = async (input: RequestInfo | URL): Promise<Response> => {
 
 try {
   await Promise.all([new KeylessYoudao(path).warmup(), new KeylessYoudao(path).warmup()]);
-  assert(requests === 3, `concurrent warmups should share one website bootstrap; got ${requests} requests`);
+  assert(
+    requests === 3,
+    `concurrent warmups should share one website bootstrap; got ${requests} requests`,
+  );
   await new KeylessYoudao(path).warmup();
   assert(requests === 3, 'warmup should reuse a saved website session');
 
@@ -74,27 +80,40 @@ try {
     new KeylessYoudao(path).lookup('beat', 'en', 'zh-CN'),
     new KeylessYoudao(path).lookup('shift', 'en', 'zh-CN'),
   ]);
-  assert(simultaneous.every((result) => result.status === 'rejected'), 'both invalid lookups should fail');
+  assert(
+    simultaneous.every((result) => result.status === 'rejected'),
+    'both invalid lookups should fail',
+  );
   assert(keyRequests === 4, 'simultaneous failures should share one fresh session');
   assert(translationRequests === 6, 'each lookup should retry only once');
 
   try {
     await new KeylessYoudao(path).probe('hello', 'en', 'zh-CN');
-  } catch { /* The response is deliberately invalid. */ }
+  } catch {
+    /* The response is deliberately invalid. */
+  }
   assert(keyRequests === 4, 'expiry probe must not refresh failed keys');
   assert(translationRequests === 7, 'expiry probe should make exactly one translation request');
 
   await new KeylessYoudao(path).refresh();
   assert(keyRequests === 5, 'explicit renewal should fetch fresh keys even with a cached session');
 
-  const eventsText = new TextDecoder().decode(await tjs.readFile(`${directory}/website-session-key-events.json`));
+  const eventsText = new TextDecoder().decode(
+    await tjs.readFile(`${directory}/website-session-key-events.json`),
+  );
   const events = JSON.parse(eventsText);
-  assert(events.some((event: any) => event.event === 'scheduled-refresh' && event.ageHours >= 24),
-    'scheduled refresh should record the previous key age');
-  assert(events.some((event: any) => event.event === 'lookup-retry-failed'),
-    'unresolved lookup failures should remain visible in the key log');
-  assert(!eventsText.includes('session-key-') && !eventsText.includes('beat'),
-    'key log should not contain keys or lookup text');
+  assert(
+    events.some((event: any) => event.event === 'scheduled-refresh' && event.ageHours >= 24),
+    'scheduled refresh should record the previous key age',
+  );
+  assert(
+    events.some((event: any) => event.event === 'lookup-retry-failed'),
+    'unresolved lookup failures should remain visible in the key log',
+  );
+  assert(
+    !eventsText.includes('session-key-') && !eventsText.includes('beat'),
+    'key log should not contain keys or lookup text',
+  );
 } finally {
   globalThis.fetch = originalFetch;
   await tjs.remove(directory, { recursive: true });

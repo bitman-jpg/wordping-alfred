@@ -18,21 +18,33 @@ const ECDICT_API = 'https://api.github.com/repos/skywind3000/ECDICT/contents/ecd
 const CEDICT_URL = 'https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz';
 
 export function managedDictionaryDirectory(): string {
-  const root = tjs.env.alfred_workflow_data
-    || `${tjs.homeDir}/Library/Application Support/Alfred/Workflow Data/com.bitman.wordping`;
+  const root =
+    tjs.env.alfred_workflow_data ||
+    `${tjs.homeDir}/Library/Application Support/Alfred/Workflow Data/com.bitman.wordping`;
   return `${root}/dictionaries`;
 }
 
-function statePath(): string { return `${managedDictionaryDirectory()}/state.json`; }
-function databasePath(name: ManagedDictionaryName): string { return `${managedDictionaryDirectory()}/${name}.sqlite`; }
+function statePath(): string {
+  return `${managedDictionaryDirectory()}/state.json`;
+}
+function databasePath(name: ManagedDictionaryName): string {
+  return `${managedDictionaryDirectory()}/${name}.sqlite`;
+}
 
 async function exists(path: string): Promise<boolean> {
-  try { return Boolean((await tjs.stat(path)).isFile); } catch { return false; }
+  try {
+    return Boolean((await tjs.stat(path)).isFile);
+  } catch {
+    return false;
+  }
 }
 
 async function readState(): Promise<DictionaryState> {
-  try { return JSON.parse(new TextDecoder().decode(await tjs.readFile(statePath()))); }
-  catch { return {}; }
+  try {
+    return JSON.parse(new TextDecoder().decode(await tjs.readFile(statePath())));
+  } catch {
+    return {};
+  }
 }
 
 async function writeState(state: DictionaryState): Promise<void> {
@@ -45,19 +57,32 @@ async function writeState(state: DictionaryState): Promise<void> {
 export async function managedDictionaryStatus(): Promise<DictionaryState> {
   const state = await readState();
   for (const name of ['ecdict', 'cedict'] as ManagedDictionaryName[]) {
-    if (!await exists(databasePath(name))) delete state[name];
+    if (!(await exists(databasePath(name)))) delete state[name];
   }
   return state;
 }
 
 async function curl(arguments_: string[], output: 'pipe' | 'ignore' = 'pipe'): Promise<string> {
-  const process = tjs.spawn(['/usr/bin/curl', '--fail', '--location', '--silent', '--show-error',
-    '--max-time', '180', '--user-agent', 'WordPing Alfred workflow', ...arguments_],
-  { stdout: output, stderr: 'pipe' });
+  const process = tjs.spawn(
+    [
+      '/usr/bin/curl',
+      '--fail',
+      '--location',
+      '--silent',
+      '--show-error',
+      '--max-time',
+      '180',
+      '--user-agent',
+      'WordPing Alfred workflow',
+      ...arguments_,
+    ],
+    { stdout: output, stderr: 'pipe' },
+  );
   const stdout = output === 'pipe' ? await process.stdout.text() : '';
   const stderr = await process.stderr.text();
   const status = await process.wait();
-  if (status.exit_status !== 0) throw new Error(stderr.trim() || `Download failed (${status.exit_status})`);
+  if (status.exit_status !== 0)
+    throw new Error(stderr.trim() || `Download failed (${status.exit_status})`);
   return stdout;
 }
 
@@ -80,29 +105,54 @@ export class CsvParser {
       const character = chunk[index];
       if (this.quoted) {
         if (this.quotePending) {
-          if (character === '"') { this.field += '"'; this.quotePending = false; continue; }
+          if (character === '"') {
+            this.field += '"';
+            this.quotePending = false;
+            continue;
+          }
           this.quoted = false;
           this.quotePending = false;
-        } else if (character === '"') { this.quotePending = true; continue; }
-        else { this.field += character; continue; }
+        } else if (character === '"') {
+          this.quotePending = true;
+          continue;
+        } else {
+          this.field += character;
+          continue;
+        }
       }
       if (character === '"' && !this.field) this.quoted = true;
-      else if (character === ',') { this.row.push(this.field); this.field = ''; }
-      else if (character === '\n') {
-        this.row.push(this.field.replace(/\r$/, '')); this.field = '';
-        rows.push(this.row); this.row = [];
+      else if (character === ',') {
+        this.row.push(this.field);
+        this.field = '';
+      } else if (character === '\n') {
+        this.row.push(this.field.replace(/\r$/, ''));
+        this.field = '';
+        rows.push(this.row);
+        this.row = [];
       } else this.field += character;
     }
     if (final) {
-      if (this.quotePending) { this.quoted = false; this.quotePending = false; }
-      if (this.field || this.row.length) { this.row.push(this.field.replace(/\r$/, '')); rows.push(this.row); }
-      this.field = ''; this.row = [];
+      if (this.quotePending) {
+        this.quoted = false;
+        this.quotePending = false;
+      }
+      if (this.field || this.row.length) {
+        this.row.push(this.field.replace(/\r$/, ''));
+        rows.push(this.row);
+      }
+      this.field = '';
+      this.row = [];
     }
     return rows;
   }
 }
 
-export interface CedictEntry { traditional: string; simplified: string; pinyin: string; definitions: string }
+export interface CedictEntry {
+  traditional: string;
+  simplified: string;
+  pinyin: string;
+  definitions: string;
+}
 
 export function parseCedictLine(line: string): CedictEntry | undefined {
   if (!line || line.startsWith('#')) return undefined;
@@ -114,11 +164,21 @@ export function parseCedictLine(line: string): CedictEntry | undefined {
 async function importEcdict(csvPath: string, outputPath: string): Promise<number> {
   const { Database } = await import('tjs:sqlite');
   const db = new Database(outputPath);
-  db.exec('PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; CREATE TABLE entries (word TEXT COLLATE NOCASE PRIMARY KEY, phonetic TEXT, definition TEXT, translation TEXT, pos TEXT, collins TEXT, oxford TEXT, tag TEXT, bnc TEXT, frq TEXT, exchange TEXT, detail TEXT, audio TEXT)');
-  const insert = db.prepare('INSERT OR REPLACE INTO entries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-  const appendDefinition = db.prepare('UPDATE entries SET definition = definition || ? WHERE word = ? COLLATE NOCASE');
-  const appendTranslation = db.prepare('UPDATE entries SET translation = translation || ? WHERE word = ? COLLATE NOCASE');
-  const appendDetail = db.prepare('UPDATE entries SET detail = detail || ? WHERE word = ? COLLATE NOCASE');
+  db.exec(
+    'PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; CREATE TABLE entries (word TEXT COLLATE NOCASE PRIMARY KEY, phonetic TEXT, definition TEXT, translation TEXT, pos TEXT, collins TEXT, oxford TEXT, tag TEXT, bnc TEXT, frq TEXT, exchange TEXT, detail TEXT, audio TEXT)',
+  );
+  const insert = db.prepare(
+    'INSERT OR REPLACE INTO entries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+  const appendDefinition = db.prepare(
+    'UPDATE entries SET definition = definition || ? WHERE word = ? COLLATE NOCASE',
+  );
+  const appendTranslation = db.prepare(
+    'UPDATE entries SET translation = translation || ? WHERE word = ? COLLATE NOCASE',
+  );
+  const appendDetail = db.prepare(
+    'UPDATE entries SET detail = detail || ? WHERE word = ? COLLATE NOCASE',
+  );
   const parser = new CsvParser();
   const decoder = new TextDecoder();
   const file = await tjs.open(csvPath, 'r');
@@ -128,7 +188,8 @@ async function importEcdict(csvPath: string, outputPath: string): Promise<number
   const chunks = (value = '', maximum = 8000) => {
     const cleaned = clean(value);
     const values: string[] = [];
-    for (let start = 0; start < cleaned.length; start += maximum) values.push(cleaned.slice(start, start + maximum));
+    for (let start = 0; start < cleaned.length; start += maximum)
+      values.push(cleaned.slice(start, start + maximum));
     return values.length ? values : [''];
   };
   const add = (row: string[]) => {
@@ -136,10 +197,21 @@ async function importEcdict(csvPath: string, outputPath: string): Promise<number
     const definition = chunks(row[2]);
     const translation = chunks(row[3]);
     const detail = chunks(row[11]);
-    insert.run(word, clean(row[1]).slice(0, 512), definition[0], translation[0],
-      clean(row[4]).slice(0, 512), clean(row[5]).slice(0, 128), clean(row[6]).slice(0, 128),
-      clean(row[7]).slice(0, 1000), clean(row[8]).slice(0, 128), clean(row[9]).slice(0, 128),
-      clean(row[10]).slice(0, 2000), detail[0], clean(row[12]).slice(0, 4000));
+    insert.run(
+      word,
+      clean(row[1]).slice(0, 512),
+      definition[0],
+      translation[0],
+      clean(row[4]).slice(0, 512),
+      clean(row[5]).slice(0, 128),
+      clean(row[6]).slice(0, 128),
+      clean(row[7]).slice(0, 1000),
+      clean(row[8]).slice(0, 128),
+      clean(row[9]).slice(0, 128),
+      clean(row[10]).slice(0, 2000),
+      detail[0],
+      clean(row[12]).slice(0, 4000),
+    );
     for (const value of definition.slice(1)) appendDefinition.run(value, word);
     for (const value of translation.slice(1)) appendTranslation.run(value, word);
     for (const value of detail.slice(1)) appendDetail.run(value, word);
@@ -148,29 +220,51 @@ async function importEcdict(csvPath: string, outputPath: string): Promise<number
   try {
     for await (const chunk of file.readable) {
       for (const row of parser.push(decoder.decode(chunk, { stream: true }))) {
-        if (first) { first = false; continue; }
+        if (first) {
+          first = false;
+          continue;
+        }
         if (!row[0]) continue;
-        try { add(row); }
-        catch (error) { throw new Error(`Cannot index ECDICT row ${count + 2} (${row[0]}): ${error instanceof Error ? error.message : String(error)}`); }
+        try {
+          add(row);
+        } catch (error) {
+          throw new Error(
+            `Cannot index ECDICT row ${count + 2} (${row[0]}): ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
         count++;
       }
     }
     for (const row of parser.push(decoder.decode(), true)) {
       if (!row[0]) continue;
-      try { add(row); }
-      catch (error) { throw new Error(`Cannot index ECDICT row ${count + 2} (${row[0]}): ${error instanceof Error ? error.message : String(error)}`); }
+      try {
+        add(row);
+      } catch (error) {
+        throw new Error(
+          `Cannot index ECDICT row ${count + 2} (${row[0]}): ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
       count++;
     }
     db.exec('COMMIT');
-  } catch (error) { db.exec('ROLLBACK'); throw error; }
-  finally { try { await file.close(); } catch {} db.close(); }
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  } finally {
+    try {
+      await file.close();
+    } catch {}
+    db.close();
+  }
   return count;
 }
 
 async function importCedict(gzipPath: string, outputPath: string): Promise<number> {
   const { Database } = await import('tjs:sqlite');
   const db = new Database(outputPath);
-  db.exec('PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; CREATE TABLE entries (traditional TEXT, simplified TEXT, pinyin TEXT, definitions TEXT); CREATE INDEX traditional_index ON entries(traditional); CREATE INDEX simplified_index ON entries(simplified)');
+  db.exec(
+    'PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; CREATE TABLE entries (traditional TEXT, simplified TEXT, pinyin TEXT, definitions TEXT); CREATE INDEX traditional_index ON entries(traditional); CREATE INDEX simplified_index ON entries(simplified)',
+  );
   const insert = db.prepare('INSERT INTO entries VALUES (?, ?, ?, ?)');
   const file = await tjs.open(gzipPath, 'r');
   const decoder = new TextDecoder();
@@ -191,10 +285,20 @@ async function importCedict(gzipPath: string, outputPath: string): Promise<numbe
       }
     }
     const entry = parseCedictLine((remainder + decoder.decode()).replace(/\r$/, ''));
-    if (entry) { insert.run(entry.traditional, entry.simplified, entry.pinyin, entry.definitions); count++; }
+    if (entry) {
+      insert.run(entry.traditional, entry.simplified, entry.pinyin, entry.definitions);
+      count++;
+    }
     db.exec('COMMIT');
-  } catch (error) { db.exec('ROLLBACK'); throw error; }
-  finally { try { await file.close(); } catch {} db.close(); }
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  } finally {
+    try {
+      await file.close();
+    } catch {}
+    db.close();
+  }
   return count;
 }
 
@@ -204,11 +308,18 @@ async function replaceDatabase(staged: string, name: ManagedDictionaryName): Pro
 }
 
 async function updateEcdict(): Promise<string> {
-  const source = JSON.parse(await curl(['--header', 'Accept: application/vnd.github+json', ECDICT_API])) as any;
-  if (!source.sha || !source.download_url || source.size > 90_000_000) throw new Error('ECDICT metadata is invalid');
+  const source = JSON.parse(
+    await curl(['--header', 'Accept: application/vnd.github+json', ECDICT_API]),
+  ) as any;
+  if (!source.sha || !source.download_url || source.size > 90_000_000)
+    throw new Error('ECDICT metadata is invalid');
   const sourceUrl = new URL(source.download_url);
-  if (sourceUrl.protocol !== 'https:' || sourceUrl.hostname !== 'raw.githubusercontent.com'
-    || !sourceUrl.pathname.startsWith('/skywind3000/ECDICT/')) throw new Error('ECDICT download location is invalid');
+  if (
+    sourceUrl.protocol !== 'https:' ||
+    sourceUrl.hostname !== 'raw.githubusercontent.com' ||
+    !sourceUrl.pathname.startsWith('/skywind3000/ECDICT/')
+  )
+    throw new Error('ECDICT download location is invalid');
   const state = await managedDictionaryStatus();
   if (state.ecdict?.version === source.sha && state.ecdict.formatVersion === 2) {
     return `ECDICT is already up to date (${state.ecdict.entries.toLocaleString()} entries).`;
@@ -222,7 +333,13 @@ async function updateEcdict(): Promise<string> {
     const entries = await importEcdict(csv, staged);
     if (entries < 500_000) throw new Error('ECDICT import is incomplete');
     await replaceDatabase(staged, 'ecdict');
-    state.ecdict = { version: source.sha, installedAt: new Date().toISOString(), entries, bytes, formatVersion: 2 };
+    state.ecdict = {
+      version: source.sha,
+      installedAt: new Date().toISOString(),
+      entries,
+      bytes,
+      formatVersion: 2,
+    };
     await writeState(state);
     return `Installed ECDICT ${entries.toLocaleString()} entries. It is ready for local lookups.`;
   } finally {
@@ -245,12 +362,19 @@ async function updateCedict(): Promise<string> {
     const bytes = await download(CEDICT_URL, gzip, 15_000_000);
     const version = await sha256(gzip);
     const state = await managedDictionaryStatus();
-    if (state.cedict?.version === version) return `CC-CEDICT is already up to date (${state.cedict.entries.toLocaleString()} entries).`;
+    if (state.cedict?.version === version)
+      return `CC-CEDICT is already up to date (${state.cedict.entries.toLocaleString()} entries).`;
     if (await exists(staged)) await tjs.remove(staged);
     const entries = await importCedict(gzip, staged);
     if (entries < 100_000) throw new Error('CC-CEDICT import is incomplete');
     await replaceDatabase(staged, 'cedict');
-    state.cedict = { version, installedAt: new Date().toISOString(), entries, bytes, formatVersion: 1 };
+    state.cedict = {
+      version,
+      installedAt: new Date().toISOString(),
+      entries,
+      bytes,
+      formatVersion: 1,
+    };
     await writeState(state);
     return `Installed CC-CEDICT ${entries.toLocaleString()} entries. It is ready for local lookups.`;
   } finally {
@@ -260,7 +384,7 @@ async function updateCedict(): Promise<string> {
 }
 
 export async function updateManagedDictionary(name: ManagedDictionaryName): Promise<string> {
-  return withInstallationLock(() => name === 'ecdict' ? updateEcdict() : updateCedict());
+  return withInstallationLock(() => (name === 'ecdict' ? updateEcdict() : updateCedict()));
 }
 
 async function withInstallationLock<T>(action: () => Promise<T>): Promise<T> {
@@ -271,47 +395,79 @@ async function withInstallationLock<T>(action: () => Promise<T>): Promise<T> {
     if (Date.now() - stat.mtim.getTime() > 30 * 60 * 1000) await tjs.remove(path);
   } catch {}
   let lock: any;
-  try { lock = await tjs.open(path, 'wx'); }
-  catch { throw new Error('Another dictionary installation is already running'); }
-  try { return await action(); }
-  finally { await lock.close(); try { await tjs.remove(path); } catch {} }
+  try {
+    lock = await tjs.open(path, 'wx');
+  } catch {
+    throw new Error('Another dictionary installation is already running');
+  }
+  try {
+    return await action();
+  } finally {
+    await lock.close();
+    try {
+      await tjs.remove(path);
+    } catch {}
+  }
 }
 
-export async function installMissingManagedDictionaries(names: ManagedDictionaryName[]): Promise<boolean> {
+export async function installMissingManagedDictionaries(
+  names: ManagedDictionaryName[],
+): Promise<boolean> {
   const state = await managedDictionaryStatus();
-  const missing = [...new Set(names)].filter((name) => !state[name]
-    || name === 'ecdict' && state.ecdict?.formatVersion !== 2);
+  const missing = [...new Set(names)].filter(
+    (name) => !state[name] || (name === 'ecdict' && state.ecdict?.formatVersion !== 2),
+  );
   if (!missing.length) return false;
   try {
     await withInstallationLock(async () => {
       for (const name of missing) await (name === 'ecdict' ? updateEcdict() : updateCedict());
     });
     return true;
-  } catch { return false; /* A later warmup or wp :dictionaries can retry. */ }
+  } catch {
+    return false; /* A later warmup or wp :dictionaries can retry. */
+  }
 }
 
 function splitMeanings(value: string): string[] {
-  return value.split(/\r?\n|\\n/).map((part) => part.trim()).filter(Boolean).slice(0, 8);
+  return value
+    .split(/\r?\n|\\n/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .slice(0, 8);
 }
 
 function escapeHTML(value: unknown): string {
-  return String(value ?? '').replace(/[&<>"']/g, (character) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  }[character] || character));
+  return String(value ?? '').replace(
+    /[&<>"']/g,
+    (character) =>
+      ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[character] || character,
+  );
 }
 
 function displayText(value: unknown): string {
-  return String(value ?? '').replace(/\\n/g, '\n').trim();
+  return String(value ?? '')
+    .replace(/\\n/g, '\n')
+    .trim();
 }
 
 function contentCard(label: string, value: unknown, className = ''): string {
   const content = displayText(value);
-  return content ? `<section class="content-section ${className}"><h2>${escapeHTML(label)}</h2><div class="content">${escapeHTML(content)}</div></section>` : '';
+  return content
+    ? `<section class="content-section ${className}"><h2>${escapeHTML(label)}</h2><div class="content">${escapeHTML(content)}</div></section>`
+    : '';
 }
 
 function sidebarFact(label: string, value: unknown): string {
   const content = displayText(value);
-  return content ? `<div class="side-fact"><dt>${escapeHTML(label)}</dt><dd>${escapeHTML(content)}</dd></div>` : '';
+  return content
+    ? `<div class="side-fact"><dt>${escapeHTML(label)}</dt><dd>${escapeHTML(content)}</dd></div>`
+    : '';
 }
 
 function exchangeSection(exchange: unknown): string {
@@ -323,14 +479,30 @@ function exchangeSection(exchange: unknown): string {
     }
   }
   const labels: Record<string, string> = {
-    '0': 'Base form', '1': 'Form type', p: 'Past tense', d: 'Past participle',
-    i: 'Present participle', '3': 'Third-person singular', s: 'Plural',
-    r: 'Comparative', t: 'Superlative', b: 'Comparative', z: 'Superlative', f: 'Plural',
+    '0': 'Base form',
+    '1': 'Form type',
+    p: 'Past tense',
+    d: 'Past participle',
+    i: 'Present participle',
+    '3': 'Third-person singular',
+    s: 'Plural',
+    r: 'Comparative',
+    t: 'Superlative',
+    b: 'Comparative',
+    z: 'Superlative',
+    f: 'Plural',
   };
   const formLabels: Record<string, string> = {
-    p: 'past tense', d: 'past participle', i: 'present participle',
-    '3': 'third-person singular', s: 'plural', r: 'comparative', t: 'superlative',
-    b: 'comparative', z: 'superlative', f: 'plural',
+    p: 'past tense',
+    d: 'past participle',
+    i: 'present participle',
+    '3': 'third-person singular',
+    s: 'plural',
+    r: 'comparative',
+    t: 'superlative',
+    b: 'comparative',
+    z: 'superlative',
+    f: 'plural',
   };
   const order = ['0', '1', 'p', 'd', 'i', '3', 's', 'f', 'r', 'b', 't', 'z'];
   const rendered: Array<[string, string]> = [];
@@ -339,20 +511,31 @@ function exchangeSection(exchange: unknown): string {
     const value = values.get(code);
     const label = labels[code];
     if (!value || !label || seenLabels.has(label)) continue;
-    const decoded = code === '1'
-      ? [...value].map((type) => formLabels[type] || type).join(' + ') : value;
+    const decoded =
+      code === '1' ? [...value].map((type) => formLabels[type] || type).join(' + ') : value;
     rendered.push([label, decoded]);
     seenLabels.add(label);
     values.delete(code);
   }
   for (const [code, value] of values) rendered.push([`Word form (${code})`, value]);
   if (!rendered.length) return '';
-  const forms = rendered.map(([label, value]) => `<div class="form"><dt>${escapeHTML(label)}</dt><dd>${escapeHTML(value)}</dd></div>`).join('');
+  const forms = rendered
+    .map(
+      ([label, value]) =>
+        `<div class="form"><dt>${escapeHTML(label)}</dt><dd>${escapeHTML(value)}</dd></div>`,
+    )
+    .join('');
   return `<section class="content-section forms"><h2>Word forms</h2><dl class="forms-grid">${forms}</dl></section>`;
 }
 
 function dictionaryPage(
-  source: string, word: string, from: string, to: string, body: string, phonetic = '', sidebar = '',
+  source: string,
+  word: string,
+  from: string,
+  to: string,
+  body: string,
+  phonetic = '',
+  sidebar = '',
 ): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
@@ -371,61 +554,129 @@ function dictionaryPage(
 }
 
 export async function managedDictionaryPreviewHTML(
-  name: ManagedDictionaryName, word: string, from: string, to: string,
+  name: ManagedDictionaryName,
+  word: string,
+  from: string,
+  to: string,
 ): Promise<string | undefined> {
-  if (!word || word.length > 512 || /[\0]/.test(word) || !await exists(databasePath(name))) return;
+  if (!word || word.length > 512 || /[\0]/.test(word) || !(await exists(databasePath(name))))
+    return;
   const { Database } = await import('tjs:sqlite');
   const db = new Database(databasePath(name));
   try {
     if (name === 'ecdict') {
-      const row = db.prepare('SELECT * FROM entries WHERE word = ? COLLATE NOCASE LIMIT 1').all(word)[0] as any;
+      const row = db
+        .prepare('SELECT * FROM entries WHERE word = ? COLLATE NOCASE LIMIT 1')
+        .all(word)[0] as any;
       if (!row) return;
-      const facts = [sidebarFact('Part of speech', row.pos),
-        sidebarFact('Tags', row.tag), sidebarFact('Collins level', row.collins), sidebarFact('Oxford', row.oxford),
-        sidebarFact('BNC rank', row.bnc), sidebarFact('Frequency rank', row.frq)].filter(Boolean).join('');
-      const body = [contentCard('Translation', row.translation, 'primary'),
-        contentCard('English definition', row.definition), exchangeSection(row.exchange), contentCard('Detail', row.detail),
-        contentCard('Audio reference', row.audio)].filter(Boolean).join('');
+      const facts = [
+        sidebarFact('Part of speech', row.pos),
+        sidebarFact('Tags', row.tag),
+        sidebarFact('Collins level', row.collins),
+        sidebarFact('Oxford', row.oxford),
+        sidebarFact('BNC rank', row.bnc),
+        sidebarFact('Frequency rank', row.frq),
+      ]
+        .filter(Boolean)
+        .join('');
+      const body = [
+        contentCard('Translation', row.translation, 'primary'),
+        contentCard('English definition', row.definition),
+        exchangeSection(row.exchange),
+        contentCard('Detail', row.detail),
+        contentCard('Audio reference', row.audio),
+      ]
+        .filter(Boolean)
+        .join('');
       return dictionaryPage('ECDICT', row.word || word, from, to, body, row.phonetic || '', facts);
     }
-    const rows = db.prepare('SELECT traditional, simplified, pinyin, definitions FROM entries WHERE traditional = ? OR simplified = ?').all(word, word) as any[];
+    const rows = db
+      .prepare(
+        'SELECT traditional, simplified, pinyin, definitions FROM entries WHERE traditional = ? OR simplified = ?',
+      )
+      .all(word, word) as any[];
     if (!rows.length) return;
-    const body = rows.map((row, index) => {
-      const headword = row.traditional === row.simplified ? row.simplified : `${row.traditional} · ${row.simplified}`;
-      const definitions = String(row.definitions || '').split('/').filter(Boolean)
-        .map((definition) => `<li>${escapeHTML(definition)}</li>`).join('');
-      return `<article class="entry"><div class="entry-head"><div><span class="index">Entry ${index + 1}</span><h2>${escapeHTML(headword)}</h2></div><span class="pinyin">${escapeHTML(row.pinyin)}</span></div><ol class="definitions">${definitions}</ol></article>`;
-    }).join('');
-    return dictionaryPage('CC-CEDICT', word, from, to, body, rows[0].pinyin || '',
-      sidebarFact('Matching entries', rows.length));
-  } finally { db.close(); }
+    const body = rows
+      .map((row, index) => {
+        const headword =
+          row.traditional === row.simplified
+            ? row.simplified
+            : `${row.traditional} · ${row.simplified}`;
+        const definitions = String(row.definitions || '')
+          .split('/')
+          .filter(Boolean)
+          .map((definition) => `<li>${escapeHTML(definition)}</li>`)
+          .join('');
+        return `<article class="entry"><div class="entry-head"><div><span class="index">Entry ${index + 1}</span><h2>${escapeHTML(headword)}</h2></div><span class="pinyin">${escapeHTML(row.pinyin)}</span></div><ol class="definitions">${definitions}</ol></article>`;
+      })
+      .join('');
+    return dictionaryPage(
+      'CC-CEDICT',
+      word,
+      from,
+      to,
+      body,
+      rows[0].pinyin || '',
+      sidebarFact('Matching entries', rows.length),
+    );
+  } finally {
+    db.close();
+  }
 }
 
 export async function lookupManagedDictionary(
-  name: ManagedDictionaryName, word: string, from: string, to: string,
+  name: ManagedDictionaryName,
+  word: string,
+  from: string,
+  to: string,
 ): Promise<Result[]> {
-  if (!word || /[\s\0]/.test(word) || !await exists(databasePath(name))) return [];
+  if (!word || /[\s\0]/.test(word) || !(await exists(databasePath(name)))) return [];
   if (name === 'ecdict' && (from !== 'en' || !to.startsWith('zh'))) return [];
   if (name === 'cedict' && (!from.startsWith('zh') || to !== 'en')) return [];
   const { Database } = await import('tjs:sqlite');
   const db = new Database(databasePath(name));
   try {
     if (name === 'ecdict') {
-      const row = db.prepare('SELECT * FROM entries WHERE word = ? COLLATE NOCASE LIMIT 1').all(word)[0] as any;
+      const row = db
+        .prepare('SELECT * FROM entries WHERE word = ? COLLATE NOCASE LIMIT 1')
+        .all(word)[0] as any;
       if (!row) return [];
       const meanings = splitMeanings(row.translation || row.definition || '');
-      return meanings.map((title, index) => ({ title, subtitle: `ECDICT · ${from} → ${to}`, arg: title,
-        pronounce: word, source: 'ECDICT', partOfSpeech: row.pos || '', phonetics: row.phonetic || '',
-        ...(index === 0 ? { previewDictionary: JSON.stringify({ name, word, from, to }) } : {}) }));
+      return meanings.map((title, index) => ({
+        title,
+        subtitle: `ECDICT · ${from} → ${to}`,
+        arg: title,
+        pronounce: word,
+        source: 'ECDICT',
+        partOfSpeech: row.pos || '',
+        phonetics: row.phonetic || '',
+        ...(index === 0 ? { previewDictionary: JSON.stringify({ name, word, from, to }) } : {}),
+      }));
     }
-    const rows = db.prepare('SELECT traditional, simplified, pinyin, definitions FROM entries WHERE traditional = ? OR simplified = ?').all(word, word) as any[];
+    const rows = db
+      .prepare(
+        'SELECT traditional, simplified, pinyin, definitions FROM entries WHERE traditional = ? OR simplified = ?',
+      )
+      .all(word, word) as any[];
     const results: Result[] = [];
-    for (const row of rows) for (const title of String(row.definitions || '').split('/').filter(Boolean).slice(0, 8)) {
-      if (!results.some((result) => result.title === title)) results.push({ title,
-        subtitle: `CC-CEDICT · ${from} → ${to}`, arg: title, pronounce: word,
-        source: 'CC-CEDICT', phonetics: row.pinyin || '' });
-    }
+    for (const row of rows)
+      for (const title of String(row.definitions || '')
+        .split('/')
+        .filter(Boolean)
+        .slice(0, 8)) {
+        if (!results.some((result) => result.title === title))
+          results.push({
+            title,
+            subtitle: `CC-CEDICT · ${from} → ${to}`,
+            arg: title,
+            pronounce: word,
+            source: 'CC-CEDICT',
+            phonetics: row.pinyin || '',
+          });
+      }
     if (results.length) results[0].previewDictionary = JSON.stringify({ name, word, from, to });
     return results.slice(0, 12);
-  } finally { db.close(); }
+  } finally {
+    db.close();
+  }
 }

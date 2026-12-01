@@ -104,7 +104,11 @@ export function icibaPreviewHTML(html: string): string {
     #wordping-dictionary-panel[hidden],[class*="Content_fill__"][hidden]{display:none!important}
     #wordping-dictionary-panel h2{font-size:36px}#wordping-dictionary-panel h4{margin-top:24px;font-weight:bold}
   </style>`;
-  return html.replace('<head>', `<head><base href="https://www.iciba.com/"><script>${previewCompatibility}</script>${style}`)
+  return html
+    .replace(
+      '<head>',
+      `<head><base href="https://www.iciba.com/"><script>${previewCompatibility}</script>${style}`,
+    )
     .replace(/http:\/\/(res[^/]*\.iciba\.com)\//g, 'https://$1/')
     .replace('</body>', `<script>${dictionaryTabs}</script></body>`);
 }

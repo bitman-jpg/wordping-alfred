@@ -49,7 +49,7 @@ class Item {
   setIcon(path: string, type?: string): this {
     this.icon = { path };
 
-    if (["fileicon", "filetype"].some((t) => t === type)) {
+    if (['fileicon', 'filetype'].some((t) => t === type)) {
       this.icon.type = type;
     }
 
@@ -57,12 +57,12 @@ class Item {
   }
 
   setFileiconIcon(path: string): this {
-    this.setIcon(path, "fileicon");
+    this.setIcon(path, 'fileicon');
     return this;
   }
 
   setFiletypeIcon(path: string): this {
-    this.setIcon(path, "filetype");
+    this.setIcon(path, 'filetype');
     return this;
   }
 
@@ -71,15 +71,15 @@ class Item {
     return this;
   }
 
-   setQuicklookurl(url?: string): this {
-     this.quicklookurl = url;
-     return this;
-   }
+  setQuicklookurl(url?: string): this {
+    this.quicklookurl = url;
+    return this;
+  }
 
   setType(type: any, verify_existence: boolean = true): this {
-    if (["default", "file", "file:skipcheck"].some((t) => t === type)) {
-      if (type === "file" && verify_existence === false) {
-        type === "file:skipcheck";
+    if (['default', 'file', 'file:skipcheck'].some((t) => t === type)) {
+      if (type === 'file' && verify_existence === false) {
+        type === 'file:skipcheck';
       }
       this.type = type;
     }
@@ -92,7 +92,7 @@ class Item {
   }
 
   setText(type: string, text: string): this {
-    if (!["copy", "largetype"].some((t) => t === type)) {
+    if (!['copy', 'largetype'].some((t) => t === type)) {
       return this;
     }
     this.text = { [type]: text };
@@ -100,15 +100,22 @@ class Item {
   }
 
   setCopy(text: string): this {
-    return this.setText("copy", text);
+    return this.setText('copy', text);
   }
 
   setLargetype(text: string): this {
-    return this.setText("largetype", text);
+    return this.setText('largetype', text);
   }
 
-  setMod(mod: any, subtitle: string, arg: string, valid: boolean = true, iconPath?: string, variables?: Record<string, string>): this {
-    if (!["shift", "fn", "ctrl", "alt", "cmd"].some((t) => t === mod)) {
+  setMod(
+    mod: any,
+    subtitle: string,
+    arg: string,
+    valid: boolean = true,
+    iconPath?: string,
+    variables?: Record<string, string>,
+  ): this {
+    if (!['shift', 'fn', 'ctrl', 'alt', 'cmd'].some((t) => t === mod)) {
       return this;
     }
     this.mods[mod] = { subtitle, arg, valid };
@@ -118,38 +125,43 @@ class Item {
   }
 
   setCmd(subtitle: string, arg: string, valid: boolean = true, iconPath?: string): this {
-    return this.setMod("cmd", subtitle, arg, valid, iconPath);
+    return this.setMod('cmd', subtitle, arg, valid, iconPath);
   }
 
   setShift(subtitle: string, arg: string, valid: boolean = true): this {
-    return this.setMod("shift", subtitle, arg, valid);
+    return this.setMod('shift', subtitle, arg, valid);
   }
 
   setFn(subtitle: string, arg: string, valid: boolean = true): this {
-    return this.setMod("fn", subtitle, arg, valid);
+    return this.setMod('fn', subtitle, arg, valid);
   }
 
-  setCtrl(subtitle: string, arg: string, valid: boolean = true, variables?: Record<string, string>): this {
-    return this.setMod("ctrl", subtitle, arg, valid, undefined, variables);
+  setCtrl(
+    subtitle: string,
+    arg: string,
+    valid: boolean = true,
+    variables?: Record<string, string>,
+  ): this {
+    return this.setMod('ctrl', subtitle, arg, valid, undefined, variables);
   }
 
   setAlt(subtitle: string, arg: string, valid: boolean = true, iconPath?: string): this {
-    return this.setMod("alt", subtitle, arg, valid, iconPath);
+    return this.setMod('alt', subtitle, arg, valid, iconPath);
   }
 
   result(): any {
     const attrs = [
-      "uid",
-      "arg",
-      "autocomplete",
-      "title",
-      "subtitle",
-      "type",
-      "valid",
-      "quicklookurl",
-      "icon",
-      "mods",
-      "text",
+      'uid',
+      'arg',
+      'autocomplete',
+      'title',
+      'subtitle',
+      'type',
+      'valid',
+      'quicklookurl',
+      'icon',
+      'mods',
+      'text',
     ];
 
     const result = {};

@@ -5,7 +5,12 @@ declare var tjs: any;
 export interface WebTranslation {
   code: number;
   type?: string;
-  translateResult?: { tgt?: string; src?: string; tgtPronounce?: string; srcPronounce?: string }[][];
+  translateResult?: {
+    tgt?: string;
+    src?: string;
+    tgtPronounce?: string;
+    srcPronounce?: string;
+  }[][];
   dictResult?: any;
 }
 
@@ -19,7 +24,13 @@ interface WebsiteSession {
 
 interface KeyEvent {
   at: string;
-  event: 'scheduled-refresh' | 'possible-expiry' | 'translation-code-50' | 'lookup-recovered' | 'lookup-retry-failed' | 'refresh-failed';
+  event:
+    | 'scheduled-refresh'
+    | 'possible-expiry'
+    | 'translation-code-50'
+    | 'lookup-recovered'
+    | 'lookup-retry-failed'
+    | 'refresh-failed';
   ageHours: number;
   firstSeenHours: number;
   keysChanged?: boolean;
@@ -45,7 +56,8 @@ function failureKind(error: unknown): string {
   if (error.name === 'AbortError' || /aborted|timed out/i.test(error.message)) return 'timeout';
   const http = error.message.match(/HTTP (\d{3})/);
   if (http) return `http-${http[1]}`;
-  if (error.name === 'OperationError' || /cipher|decrypt|invalid character/i.test(error.message)) return 'decode';
+  if (error.name === 'OperationError' || /cipher|decrypt|invalid character/i.test(error.message))
+    return 'decode';
   return error.name || 'error';
 }
 
@@ -53,18 +65,37 @@ function bytesFromHex(hex: string): ArrayBuffer {
   const pairs = hex.match(/../g);
   if (!pairs) throw new Error('Invalid translation response key');
   const bytes = new Uint8Array(pairs.length);
-  pairs.forEach((pair, index) => { bytes[index] = Number.parseInt(pair, 16); });
+  pairs.forEach((pair, index) => {
+    bytes[index] = Number.parseInt(pair, 16);
+  });
   return bytes.buffer;
 }
 
-function signedFields(keyId: string, signingKey: string, timestamp: number): Record<string, string> {
+function signedFields(
+  keyId: string,
+  signingKey: string,
+  timestamp: number,
+): Record<string, string> {
   const mysticTime = String(timestamp);
-  const sign = md5(`client=fanyideskweb&mysticTime=${mysticTime}&product=webfanyi&key=${signingKey}`);
+  const sign = md5(
+    `client=fanyideskweb&mysticTime=${mysticTime}&product=webfanyi&key=${signingKey}`,
+  );
   return {
-    keyid: keyId, mysticTime, sign, client: 'fanyideskweb', product: 'webfanyi',
-    appVersion: '12.0.0', vendor: 'web', keyfrom: 'fanyi.web',
-    pointParam: 'client,mysticTime,product', yduuid: 'abcdefg',
-    mid: '1', screen: '1', model: '1', network: 'wifi', abtest: '0',
+    keyid: keyId,
+    mysticTime,
+    sign,
+    client: 'fanyideskweb',
+    product: 'webfanyi',
+    appVersion: '12.0.0',
+    vendor: 'web',
+    keyfrom: 'fanyi.web',
+    pointParam: 'client,mysticTime,product',
+    yduuid: 'abcdefg',
+    mid: '1',
+    screen: '1',
+    model: '1',
+    network: 'wifi',
+    abtest: '0',
   };
 }
 
@@ -85,9 +116,17 @@ async function decrypt(body: string, session: WebsiteSession): Promise<WebTransl
   const raw = atob(encoded);
   const cipher = new Uint8Array(raw.length);
   for (let index = 0; index < raw.length; index++) cipher[index] = raw.charCodeAt(index);
-  const key = await crypto.subtle.importKey('raw', bytesFromHex(md5(session.aesKey)), 'AES-CBC', false, ['decrypt']);
+  const key = await crypto.subtle.importKey(
+    'raw',
+    bytesFromHex(md5(session.aesKey)),
+    'AES-CBC',
+    false,
+    ['decrypt'],
+  );
   const clear = await crypto.subtle.decrypt(
-    { name: 'AES-CBC', iv: bytesFromHex(md5(session.aesIv)) }, key, cipher.buffer,
+    { name: 'AES-CBC', iv: bytesFromHex(md5(session.aesIv)) },
+    key,
+    cipher.buffer,
   );
   return JSON.parse(new TextDecoder().decode(clear));
 }
@@ -97,25 +136,40 @@ export default class KeylessYoudao {
 
   constructor(private sessionPath: string) {}
 
-  private async logEvent(event: Omit<KeyEvent, 'at' | 'ageHours'>, old: WebsiteSession): Promise<void> {
+  private async logEvent(
+    event: Omit<KeyEvent, 'at' | 'ageHours'>,
+    old: WebsiteSession,
+  ): Promise<void> {
     const path = this.sessionPath.replace(/\.json$/, '-key-events.json');
     const ageHours = Math.round((Date.now() - old.createdAt) / 36000) / 100;
-    const firstSeenHours = Math.round((Date.now() - (old.firstSeenAt || old.createdAt)) / 36000) / 100;
+    const firstSeenHours =
+      Math.round((Date.now() - (old.firstSeenAt || old.createdAt)) / 36000) / 100;
     try {
       let entries: KeyEvent[] = [];
       try {
         const saved = JSON.parse(new TextDecoder().decode(await tjs.readFile(path)));
         if (Array.isArray(saved)) entries = saved;
-      } catch { /* The first event starts a new log. */ }
+      } catch {
+        /* The first event starts a new log. */
+      }
       entries.push({ ...event, at: new Date().toISOString(), ageHours, firstSeenHours });
       await tjs.writeFile(path, JSON.stringify(entries.slice(-200), null, 2));
-    } catch { /* Logging must never prevent translation. */ }
+    } catch {
+      /* Logging must never prevent translation. */
+    }
     if (event.event === 'possible-expiry' && tjs.env.developerMode === '1') {
       try {
         const message = `Website keys may have expired after ${firstSeenHours} hours; fresh keys restored translation.`;
-        await tjs.spawn(['/usr/bin/osascript', '-e',
-          `display notification "${message}" with title "WordPing developer mode"`]).wait();
-      } catch { /* Notifications must never prevent translation. */ }
+        await tjs
+          .spawn([
+            '/usr/bin/osascript',
+            '-e',
+            `display notification "${message}" with title "WordPing developer mode"`,
+          ])
+          .wait();
+      } catch {
+        /* Notifications must never prevent translation. */
+      }
     }
   }
 
@@ -128,7 +182,9 @@ export default class KeylessYoudao {
         this.session = saved;
         return saved;
       }
-    } catch { /* A missing session is normal on first use. */ }
+    } catch {
+      /* A missing session is normal on first use. */
+    }
     return undefined;
   }
 
@@ -150,7 +206,9 @@ export default class KeylessYoudao {
     }
     try {
       const saved = await this.load(true);
-      return saved && (!stale || !sameSession(saved, stale)) ? saved : await this.fetchSession(saved || stale);
+      return saved && (!stale || !sameSession(saved, stale))
+        ? saved
+        : await this.fetchSession(saved || stale);
     } finally {
       if (ownsLock) await tjs.remove(lockPath);
     }
@@ -161,7 +219,10 @@ export default class KeylessYoudao {
     if (current && Date.now() - current.createdAt < WARMUP_MAX_AGE) return;
     const fresh = await this.bootstrap(current);
     if (current && !sameSession(current, fresh)) {
-      await this.logEvent({ event: 'scheduled-refresh', source: 'warmup', keysChanged: !sameKeys(current, fresh) }, current);
+      await this.logEvent(
+        { event: 'scheduled-refresh', source: 'warmup', keysChanged: !sameKeys(current, fresh) },
+        current,
+      );
     }
   }
 
@@ -169,13 +230,18 @@ export default class KeylessYoudao {
     const current = await this.load();
     const fresh = await this.bootstrap(current);
     if (current && !sameSession(current, fresh)) {
-      await this.logEvent({ event: 'scheduled-refresh', source: 'daily', keysChanged: !sameKeys(current, fresh) }, current);
+      await this.logEvent(
+        { event: 'scheduled-refresh', source: 'daily', keysChanged: !sameKeys(current, fresh) },
+        current,
+      );
     }
   }
 
   private async fetchSession(previous?: WebsiteSession): Promise<WebsiteSession> {
     const html = await (await request(HOME)).text();
-    const scriptUrl = html.match(/https:\/\/shared\.ydstatic\.com\/dict\/translation-website\/[^"']+\/js\/app\.[^"']+\.js/)?.[0];
+    const scriptUrl = html.match(
+      /https:\/\/shared\.ydstatic\.com\/dict\/translation-website\/[^"']+\/js\/app\.[^"']+\.js/,
+    )?.[0];
     if (!scriptUrl) throw new Error('Youdao changed its website; cannot find translation script');
     const script = await (await request(scriptUrl)).text();
     const keyId = script.match(/webfanyi-key-getter-\d+/)?.[0];
@@ -184,19 +250,26 @@ export default class KeylessYoudao {
     const url = new URL(`${API}/key`);
     url.search = new URLSearchParams(signedFields(keyId, publicKey, Date.now())).toString();
     const answer = await (await request(url.toString())).json();
-    if (answer.code !== 0 || !answer.data?.secretKey) throw new Error('Youdao website key request failed');
+    if (answer.code !== 0 || !answer.data?.secretKey)
+      throw new Error('Youdao website key request failed');
     const session: WebsiteSession = {
-      createdAt: Date.now(), signingKey: answer.data.secretKey,
+      createdAt: Date.now(),
+      signingKey: answer.data.secretKey,
       aesKey: answer.data.aesKey || script.match(/decodeKey:"([^"]+)"/)?.[1],
       aesIv: answer.data.aesIv || script.match(/decodeIv:"([^"]+)"/)?.[1],
     };
-    if (!session.aesKey || !session.aesIv) throw new Error('Youdao changed its response encryption');
-    session.firstSeenAt = previous && sameKeys(previous, session)
-      ? previous.firstSeenAt || previous.createdAt : session.createdAt;
+    if (!session.aesKey || !session.aesIv)
+      throw new Error('Youdao changed its response encryption');
+    session.firstSeenAt =
+      previous && sameKeys(previous, session)
+        ? previous.firstSeenAt || previous.createdAt
+        : session.createdAt;
     this.session = session;
     try {
       await tjs.writeFile(this.sessionPath, JSON.stringify(session));
-    } catch { /* Lookups can work without a writable cache. */ }
+    } catch {
+      /* Lookups can work without a writable cache. */
+    }
     return session;
   }
 
@@ -208,7 +281,7 @@ export default class KeylessYoudao {
   }
 
   async lookup(word: string, from: string, to: string): Promise<WebTranslation> {
-    const current = await this.load() || await this.bootstrap();
+    const current = (await this.load()) || (await this.bootstrap());
     try {
       const response = await this.translate(word, from, to, current);
       if (response.code === 50) {
@@ -228,21 +301,36 @@ export default class KeylessYoudao {
       try {
         const response = await this.translate(word, from, to, fresh);
         const failure = failureKind(firstError);
-        const event = response.code !== 0 ? 'lookup-retry-failed'
-          : keysChanged && failure === 'decode' ? 'possible-expiry' : 'lookup-recovered';
-        await this.logEvent({ event, failure,
-          keysChanged, responseCode: response.code }, current);
+        const event =
+          response.code !== 0
+            ? 'lookup-retry-failed'
+            : keysChanged && failure === 'decode'
+              ? 'possible-expiry'
+              : 'lookup-recovered';
+        await this.logEvent({ event, failure, keysChanged, responseCode: response.code }, current);
         return response;
       } catch (retryError) {
-        await this.logEvent({ event: 'lookup-retry-failed', failure: failureKind(firstError), keysChanged }, current);
+        await this.logEvent(
+          { event: 'lookup-retry-failed', failure: failureKind(firstError), keysChanged },
+          current,
+        );
         throw retryError;
       }
     }
   }
 
-  private async translate(word: string, from: string, to: string, session: WebsiteSession): Promise<WebTranslation> {
+  private async translate(
+    word: string,
+    from: string,
+    to: string,
+    session: WebsiteSession,
+  ): Promise<WebTranslation> {
     const body = new URLSearchParams({
-      i: word, from, to: from === 'auto' ? '' : to, dictResult: 'true', useTerm: 'false',
+      i: word,
+      from,
+      to: from === 'auto' ? '' : to,
+      dictResult: 'true',
+      useTerm: 'false',
       ...signedFields('webfanyi', session.signingKey, Date.now()),
     });
     const response = await request(API, {
