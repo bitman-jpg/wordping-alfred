@@ -891,7 +891,7 @@ Online providers require an internet connection. System Oxford works offline whe
 	<key>variablesdontexport</key>
 	<array/>
 	<key>version</key>
-	<string>0.12.15</string>
+	<string>0.12.16</string>
 	<key>webaddress</key>
 	<string>https://github.com/bitman-jpg/wordping-alfred</string>
 </dict>
