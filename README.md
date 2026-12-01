@@ -2,6 +2,8 @@
 
 # WordPing — Mac 上的 Alfred 翻译与词典工作流
 
+借助 AI 辅助开发。
+
 **查词、听发音、收藏生词、间隔复习，都在 Alfred 里完成。**
 
 > **⬇ [下载最新版 WordPing](https://github.com/bitman-jpg/wordping-alfred/releases/latest)** · 需要 Alfred 5.5+（Powerpack）与 Apple 芯片 Mac
@@ -28,6 +30,8 @@ https://github.com/user-attachments/assets/de47a802-fb5c-4cef-bfbf-c2a87bc1d049
 | 收藏生词 | 没有 | 有 |
 | 间隔复习 | 没有 | 有（1 / 3 / 7 / 14 / 30 / 60 天） |
 | 离线词典 | 没有 | ECDICT、CC-CEDICT、系统牛津 |
+
+如果你使用过 [alfred-youdao-workflow](https://github.com/wenmin-wu/alfred-youdao-workflow) 或 [YoudaoTranslator](https://github.com/wensonsmith/YoudaoTranslator)，WordPing 的使用方式会很熟悉：同样在 Alfred 中输入单词或文本查询有道，但提供更完整的使用体验，可同屏对照其他在线与离线词典，并支持生词收藏和间隔复习。
 
 ## 两分钟上手
 

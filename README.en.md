@@ -2,6 +2,8 @@
 
 # WordPing — Alfred translation and dictionary for Mac
 
+Built with AI assistance.
+
 **Look up a word, hear it, save it, and review it later, all from Alfred.**
 
 > **⬇ [Download the latest WordPing](https://github.com/bitman-jpg/wordping-alfred/releases/latest)** · Requires Alfred 5.5+ with Powerpack and an Apple silicon Mac
